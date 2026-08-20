@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Discord 3-char Finder</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    background: #0f1115; color: #f5f7fb; min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 28px; margin: 8px 0 6px; }
+  p { color: #aeb5c2; line-height: 1.45; }
+  .card {
+    background: #171a21; border: 1px solid #272b35; border-radius: 18px;
+    padding: 16px; margin-top: 14px;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button, select, input {
+    appearance: none; border: 1px solid #303542; background: #20242d; color: #fff;
+    border-radius: 12px; padding: 12px 14px; font-size: 16px;
+  }
+  button { font-weight: 700; cursor: pointer; }
+  button.primary { background: #5865f2; border-color: #5865f2; }
+  button.good { background: #1f8b4c; border-color: #1f8b4c; }
+  button.bad { background: #7a2930; border-color: #7a2930; }
+  input[type="number"] { width: 110px; }
+  label { display: block; font-size: 13px; color: #9ba3b2; margin-bottom: 6px; }
+  .candidate {
+    font-size: 48px; font-weight: 800; letter-spacing: 3px; text-align: center;
+    padding: 18px 8px;
+  }
+  .tiny { font-size: 12px; color: #8d95a3; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill,minmax(90px,1fr)); gap: 8px; margin-top: 10px; }
+  .pill {
+    background: #20242d; border: 1px solid #303542; border-radius: 10px; padding: 10px;
+    text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .counter { font-variant-numeric: tabular-nums; }
+  .spacer { height: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Discord 3-char Finder</h1>
+  <p>Génère rapidement des pseudos Discord de 3 caractères, copie-les et garde ceux que tu confirmes comme disponibles.</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Jeu de caractères</label>
+        <select id="charset">
+          <option value="alnum">Lettres + chiffres</option>
+          <option value="letters">Lettres uniquement</option>
+          <option value="all">Lettres + chiffres + _ + .</option>
+        </select>
+      </div>
+      <div>
+        <label>Nombre à générer</label>
+        <input id="batch" type="number" min="1" max="500" value="50" />
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="row">
+      <button class="primary" onclick="newCandidate()">Nouveau pseudo</button>
+      <button onclick="copyCurrent()">Copier</button>
+      <button onclick="generateBatch()">Générer une liste</button>
+    </div>
+
+    <div id="candidate" class="candidate">---</div>
+
+    <div class="row">
+      <button class="good" onclick="markAvailable()">✓ Libre</button>
+      <button class="bad" onclick="markTaken()">✕ Pris</button>
+      <button onclick="skip()">Passer</button>
+    </div>
+
+    <p class="tiny">Pour vérifier réellement : copie le pseudo, ouvre Discord → Paramètres → Compte → Nom d'utilisateur, puis colle-le. Discord te dira s'il peut être utilisé. Cette page ne demande jamais ton mot de passe ni ton token.</p>
+  </div>
+
+  <div class="card">
+    <strong>Progression</strong>
+    <p class="counter">Testés : <span id="tested">0</span> · Libres enregistrés : <span id="freeCount">0</span></p>
+    <div class="row">
+      <button onclick="exportFree()">Exporter les libres (.txt)</button>
+      <button onclick="clearAll()">Réinitialiser</button>
+    </div>
+    <div id="freeList" class="list"></div>
+  </div>
+
+  <div class="card">
+    <strong>Liste générée</strong>
+    <div id="batchList" class="list"></div>
+  </div>
+</div>
+
+<script>
+const sets = {
+  letters: "abcdefghijklmnopqrstuvwxyz",
+  alnum: "abcdefghijklmnopqrstuvwxyz0123456789",
+  all: "abcdefghijklmnopqrstuvwxyz0123456789_."
+};
+
+let current = "";
+let tested = Number(localStorage.getItem("tested3") || 0);
+let free = JSON.parse(localStorage.getItem("free3") || "[]");
+
+function validDiscord3(s) {
+  if (s.length !== 3) return false;
+  if (s.includes("..")) return false;
+  return /^[a-z0-9_.]+$/.test(s);
+}
+
+function makeOne() {
+  const chars = sets[document.getElementById("charset").value];
+  let s = "";
+  do {
+    s = "";
+    for (let i=0;i<3;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  } while (!validDiscord3(s));
+  return s;
+}
+
+function newCandidate() {
+  current = makeOne();
+  document.getElementById("candidate").textContent = current;
+}
+
+async function copyCurrent() {
+  if (!current) newCandidate();
+  try { await navigator.clipboard.writeText(current); }
+  catch { prompt("Copie ce pseudo :", current); }
+}
+
+function markAvailable() {
+  if (!current) return;
+  if (!free.includes(current)) free.push(current);
+  tested++;
+  save();
+  newCandidate();
+}
+
+function markTaken() {
+  if (!current) return;
+  tested++;
+  save();
+  newCandidate();
+}
+
+function skip() { newCandidate(); }
+
+function save() {
+  localStorage.setItem("tested3", tested);
+  localStorage.setItem("free3", JSON.stringify(free));
+  render();
+}
+
+function render() {
+  document.getElementById("tested").textContent = tested;
+  document.getElementById("freeCount").textContent = free.length;
+  document.getElementById("freeList").innerHTML = free.map(x => `<div class="pill">${x}</div>`).join("");
+}
+
+function generateBatch() {
+  const n = Math.min(500, Math.max(1, Number(document.getElementById("batch").value || 50)));
+  const out = [];
+  const seen = new Set();
+  while (out.length < n) {
+    const s = makeOne();
+    if (!seen.has(s)) { seen.add(s); out.push(s); }
+  }
+  document.getElementById("batchList").innerHTML = out.map(x => `<div class="pill" onclick="pick('${x}')">${x}</div>`).join("");
+}
+
+function pick(x) {
+  current = x;
+  document.getElementById("candidate").textContent = x;
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+function exportFree() {
+  const blob = new Blob([free.join("\\n")], {type:"text/plain"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "discord_3char_libres.txt";
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function clearAll() {
+  if (!confirm("Effacer la progression et la liste des pseudos libres ?")) return;
+  tested = 0; free = []; save();
+}
+
+render();
+newCandidate();
+</script>
+</body>
+</html>
